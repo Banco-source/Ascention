@@ -124,68 +124,22 @@ begin
   if p_name is null or char_length(trim(p_name)) not between 2 and 32 then
     raise exception 'Le nom du groupe doit contenir entre 2 et 32 caractères';
   end if;
-  if p_invite_code is null or upper(trim(p_invite_code)) !~ '^[A-Z0-9]{6,12}
-revoke all on function public.add_group_owner_as_member() from public, anon, authenticated;
-revoke all on function public.join_friend_group(text) from public, anon;
-grant execute on function public.join_friend_group(text) to authenticated;
-
-alter table public.profiles enable row level security;
-alter table public.friend_groups enable row level security;
-alter table public.group_members enable row level security;
-alter table public.weekly_scores enable row level security;
-
-revoke all on table public.profiles, public.friend_groups, public.group_members, public.weekly_scores from anon, authenticated;
-grant select, insert, update on table public.profiles to authenticated;
-grant select, insert on table public.friend_groups to authenticated;
-grant select, delete on table public.group_members to authenticated;
-grant select, insert, update on table public.weekly_scores to authenticated;
-
-drop policy if exists profiles_select_self_or_group on public.profiles;
-create policy profiles_select_self_or_group on public.profiles
-for select to authenticated
-using (id = (select auth.uid()) or ascension_private.shares_group(id));
-drop policy if exists profiles_insert_self on public.profiles;
-create policy profiles_insert_self on public.profiles
-for insert to authenticated with check (id = (select auth.uid()));
-drop policy if exists profiles_update_self on public.profiles;
-create policy profiles_update_self on public.profiles
-for update to authenticated using (id = (select auth.uid()))
-with check (id = (select auth.uid()));
-
-drop policy if exists friend_groups_select_members on public.friend_groups;
-create policy friend_groups_select_members on public.friend_groups
-for select to authenticated using (ascension_private.is_group_member(id));
-drop policy if exists friend_groups_insert_owner on public.friend_groups;
-create policy friend_groups_insert_owner on public.friend_groups
-for insert to authenticated with check (owner_id = (select auth.uid()));
-
-drop policy if exists group_members_select_group on public.group_members;
-create policy group_members_select_group on public.group_members
-for select to authenticated
-using (user_id = (select auth.uid()) or ascension_private.is_group_member(group_id));
-drop policy if exists group_members_delete_self on public.group_members;
-create policy group_members_delete_self on public.group_members
-for delete to authenticated using (user_id = (select auth.uid()));
-
-drop policy if exists weekly_scores_select_group on public.weekly_scores;
-create policy weekly_scores_select_group on public.weekly_scores
-for select to authenticated
-using (user_id = (select auth.uid()) or ascension_private.shares_group(user_id));
-drop policy if exists weekly_scores_insert_self on public.weekly_scores;
-create policy weekly_scores_insert_self on public.weekly_scores
-for insert to authenticated with check (user_id = (select auth.uid()));
-drop policy if exists weekly_scores_update_self on public.weekly_scores;
-create policy weekly_scores_update_self on public.weekly_scores
-for update to authenticated using (user_id = (select auth.uid()))
-with check (user_id = (select auth.uid()));
- then
+  if p_invite_code is null or upper(trim(p_invite_code)) !~ '^[A-Z0-9]{6,12}$' then
     raise exception 'Code d’invitation invalide';
   end if;
 
+  -- Insert without RETURNING: the AFTER INSERT trigger adds the owner to group_members.
+  -- Then the SELECT policy can see this new membership when the function reads the row.
   insert into public.friend_groups(name, invite_code, owner_id)
-  values (trim(p_name), upper(trim(p_invite_code)), (select auth.uid()))
-  returning * into v_group;
+  values (trim(p_name), upper(trim(p_invite_code)), (select auth.uid()));
 
+  select fg.* into v_group
+  from public.friend_groups fg
+  where fg.invite_code = upper(trim(p_invite_code));
+
+  if v_group.id is null then
+    raise exception 'Le groupe a été créé mais ne peut pas être relu';
+  end if;
   return v_group;
 end;
 $fn$;
