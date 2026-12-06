@@ -37,6 +37,10 @@ jobs:
         run: |
           base64 -d scripts/apply-rank-art.mjs.gz.b64 | gzip -d > scripts/apply-rank-art.mjs
           node scripts/apply-rank-art.mjs source/Ascension-Android
+      - name: Add anatomical muscle map
+        run: |
+          base64 -d scripts/apply-muscle-map.mjs.gz.b64 | gzip -d > scripts/apply-muscle-map.mjs
+          node scripts/apply-muscle-map.mjs source/Ascension-Android
       - name: Use deployed Supabase schema
         run: cp supabase/schema.sql source/Ascension-Android/supabase/schema.sql
       - name: Install dependencies
