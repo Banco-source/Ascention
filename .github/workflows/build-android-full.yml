@@ -73,6 +73,11 @@ jobs:
         working-directory: source/Ascension-Android
         run: npm run build
 
+      - name: Apply absolute exercise ranks and workout sessions
+        run: |
+          base64 -d scripts/apply-absolute-ranks-sessions.py.gz.b64 | gzip -d > /tmp/apply-absolute-ranks-sessions.py
+          python3 /tmp/apply-absolute-ranks-sessions.py source/Ascension-Android/dist
+
       - name: Add Android and sync Capacitor
         working-directory: source/Ascension-Android
         run: |
