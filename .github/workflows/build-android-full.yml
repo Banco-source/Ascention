@@ -55,6 +55,9 @@ jobs:
           base64 -d scripts/apply-nutrition.mjs.gz.b64 | gzip -d > scripts/apply-nutrition.mjs
           node scripts/apply-nutrition.mjs source/Ascension-Android
 
+      - name: Add local profile and calorie estimate
+        run: node scripts/apply-profile-calculator.mjs source/Ascension-Android
+
       - name: Use deployed Supabase schema
         run: cp supabase/schema.sql source/Ascension-Android/supabase/schema.sql
 
