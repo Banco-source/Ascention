@@ -58,6 +58,7 @@ jobs:
       - name: Finalize nutrition and hydration controls
         run: |
           node --check scripts/ascension-nutrition-final.js
+          node --check scripts/ascension-profile-final.js
           node --check scripts/apply-profile-calculator.mjs
           node scripts/apply-profile-calculator.mjs source/Ascension-Android
 
