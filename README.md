@@ -31,3 +31,7 @@ Le dossier Android complet se trouve dans `Ascension-2.0-Android-Cloud-source.zi
 
 ## Confidentialité et compte anonyme
 Les données d'entraînement détaillées restent locales. Les comptes anonymes sont liés à leur appareil : une désinstallation ou un changement de téléphone peut faire perdre l'accès au compte cloud. Une méthode de récupération/liaison de compte sera nécessaire avant un usage durable.
+
+
+## Module Alimentation & récupération
+La compilation complète ajoute un journal local des repas, un suivi souple de l'hydratation, un ressenti quotidien et une sauvegarde JSON dédiée. Ces notes restent sur l'appareil et ne sont pas envoyées à Supabase. Le module ne calcule pas de calories, de macronutriments ni d'objectif de poids.
