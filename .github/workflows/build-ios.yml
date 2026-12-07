@@ -1,0 +1,123 @@
+name: Build Ascension iOS
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      VITE_SUPABASE_URL: https://qeuvjptszmwnouuixlwx.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_rqYqv01Q9Exgn34h7M_DVw_pocVKSaO
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: npm 11
+        run: npm install --global npm@11
+
+      - name: Extract source archive
+        run: unzip -q Ascension-2.0-Android-Cloud-source.zip -d source
+
+      - name: Add five rank illustrations
+        run: |
+          base64 -d scripts/apply-rank-art.mjs.gz.b64 | gzip -d > scripts/apply-rank-art.mjs
+          node scripts/apply-rank-art.mjs source/Ascension-Android
+
+      - name: Add anatomical muscle map
+        run: |
+          base64 -d scripts/apply-muscle-map.mjs.gz.b64 | gzip -d > scripts/apply-muscle-map.mjs
+          node scripts/apply-muscle-map.mjs source/Ascension-Android
+
+      - name: Restore nutrition and recovery journal
+        run: |
+          base64 -d scripts/apply-nutrition.mjs.gz.b64 | gzip -d > scripts/apply-nutrition.mjs
+          node scripts/apply-nutrition.mjs source/Ascension-Android
+
+      - name: Finalize nutrition and hydration controls
+        run: |
+          node --check scripts/ascension-nutrition-final.js
+          node --check scripts/ascension-profile-final.js
+          node --check scripts/apply-profile-calculator.mjs
+          node scripts/apply-profile-calculator.mjs source/Ascension-Android
+
+      - name: Use shared Supabase schema
+        run: cp supabase/schema.sql source/Ascension-Android/supabase/schema.sql
+
+      - name: Install web dependencies
+        working-directory: source/Ascension-Android
+        run: npm install --no-audit --no-fund
+
+      - name: Install matching Capacitor iOS platform
+        working-directory: source/Ascension-Android
+        run: |
+          CAPACITOR_VERSION=$(node -p "require('./node_modules/@capacitor/core/package.json').version")
+          npm install --no-save --no-audit --no-fund "@capacitor/ios@$CAPACITOR_VERSION"
+
+      - name: Build shared web application
+        working-directory: source/Ascension-Android
+        run: npm run build
+
+      - name: Apply absolute exercise ranks and workout sessions
+        run: |
+          base64 -d scripts/apply-absolute-ranks-sessions.py.gz.b64 | gzip -d > /tmp/apply-absolute-ranks-sessions.py
+          python3 /tmp/apply-absolute-ranks-sessions.py source/Ascension-Android/dist
+
+      - name: Add and sync Capacitor iOS
+        working-directory: source/Ascension-Android
+        run: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+
+      - name: Build iOS Simulator app
+        working-directory: source/Ascension-Android
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/build-simulator \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          APP_PATH="ios/build-simulator/Build/Products/Release-iphonesimulator/App.app"
+          test -d "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Ascension-iOS-Simulator.app.zip
+
+      - name: Build unsigned iOS device app
+        working-directory: source/Ascension-Android
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build-device \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          APP_PATH="ios/build-device/Build/Products/Release-iphoneos/App.app"
+          test -d "$APP_PATH"
+          mkdir -p /tmp/ascension-ipa/Payload
+          cp -R "$APP_PATH" /tmp/ascension-ipa/Payload/
+          (cd /tmp/ascension-ipa && /usr/bin/zip -qr "$GITHUB_WORKSPACE/Ascension-iOS-unsigned.ipa" Payload)
+          test -s "$GITHUB_WORKSPACE/Ascension-iOS-unsigned.ipa"
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: Ascension-iOS-builds
+          path: |
+            source/Ascension-Android/Ascension-iOS-Simulator.app.zip
+            Ascension-iOS-unsigned.ipa
+          retention-days: 14
